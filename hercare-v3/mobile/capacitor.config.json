@@ -1,0 +1,15 @@
+{
+  "appId": "com.hercare.app",
+  "appName": "HerCare",
+  "webDir": "www",
+  "server": {
+    "url": "https://YOUR-HERCARE-BACKEND.example.com",
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": false,
+      "providers": ["google.com", "phone"]
+    }
+  }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blocker_label">HerCare focus blocker</string>
+    <string name="blocker_description">During a HerCare focus session, this blocks the apps you chose by bringing you back to HerCare. It only checks which app is open. It does not read your screen, messages or passwords, and nothing is sent anywhere.</string>
+</resources>

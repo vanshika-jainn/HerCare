@@ -1,0 +1,12 @@
+{
+  "name": "HerCare",
+  "short_name": "HerCare",
+  "description": "Cycle tracking, women's health information, habits and medicine reminders.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fffaf0",
+  "theme_color": "#b9507b",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

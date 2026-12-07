@@ -1,0 +1,64 @@
+# Render Blueprint: deploys HerCare as two services from one GitHub repo.
+#   hercare-api  → backend/  (Python web service)
+#   hercare-web  → web/      (static site, free)
+# Render dashboard › New › Blueprint › pick this repo. Fill in the values marked sync: false.
+
+services:
+  - type: web
+    name: hercare-api
+    runtime: python
+    rootDir: backend
+    plan: starter            # a paid plan is needed for the disk that keeps your database
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 1 -k gthread --threads 8 --timeout 120 -b 0.0.0.0:$PORT app:app
+    healthCheckPath: /api/health
+    disk:
+      name: hercare-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: SECRET_KEY
+        generateValue: true
+      - key: AUTH_MODE
+        value: firebase
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/firebase-service-account.json
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: MINIDOC_MODEL
+        value: claude-sonnet-5-5
+      - key: HERCARE_DB
+        value: /var/data/hercare.db
+      - key: RUN_SCHEDULER
+        value: "1"
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY_FILE
+        value: /etc/secrets/vapid_private.pem
+      - key: VAPID_CLAIM_EMAIL
+        sync: false
+      - key: CORS_ORIGINS         # the frontend's address, e.g. https://hercare-web.onrender.com
+        sync: false
+
+  - type: web
+    name: hercare-web
+    runtime: static
+    rootDir: web
+    staticPublishPath: .
+    # Writes the backend's address into index.html when the site is built.
+    buildCommand: |
+      if [ -n "$API_URL" ]; then
+        sed -i "s#API_BASE: \"\"#API_BASE: \"${API_URL%/}\"#" index.html
+        echo "Frontend will call $API_URL"
+      else
+        echo "API_URL is not set: the frontend won't find the backend"
+      fi
+    headers:
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+    envVars:
+      - key: API_URL              # the backend's address, e.g. https://hercare-api.onrender.com
+        sync: false

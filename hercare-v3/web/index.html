@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b9507b">
+<title>HerCare | Your Health, Your Way</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<script>
+  /* ============ HERCARE SETTINGS ============
+     API_BASE: leave "" when the backend serves this page.
+     For a bundled Android build, put your backend URL, e.g. "https://hercare.example.com".
+     FIREBASE: paste your Firebase web config to turn on Google + phone login.
+     Leave apiKey empty to use dev mode (backend AUTH_MODE=dev). */
+  window.HERCARE = {
+    API_BASE: "",
+    FIREBASE: { apiKey: "", authDomain: "", projectId: "", appId: "" }
+  };
+  // Running the frontend separately in VS Code (port 5500)? Talk to the local backend on port 5000.
+  if (!window.HERCARE.API_BASE && ["5500", "5501"].includes(location.port)) {
+    window.HERCARE.API_BASE = "http://127.0.0.1:5000";
+  }
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+</head>
+
+<body>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="recaptcha"></div>
+
+<!-- ================= SIGN IN ================= -->
+<section id="authScreen" class="auth">
+  <div class="auth-card">
+    <div class="auth-logo">♡ HerCare</div>
+    <p class="muted">Track your cycle, understand conditions like PCOS, and build healthy habits.</p>
+    <p id="authLoading" class="muted">Checking your session…</p>
+
+    <div id="authMain" hidden>
+      <div id="firebaseLogin">
+        <button id="googleBtn" class="google-btn full" type="button">
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.730 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+          Continue with Google
+        </button>
+        <div class="divider">or use your mobile number</div>
+        <div id="phoneStep">
+          <label for="phoneInput">Mobile number</label>
+          <div class="phone-row">
+            <select id="countryCode" aria-label="Country code">
+              <option value="+91">+91</option><option value="+1">+1</option><option value="+44">+44</option>
+              <option value="+971">+971</option><option value="+65">+65</option>
+            </select>
+            <input id="phoneInput" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="98765 43210">
+          </div>
+          <button id="sendOtpBtn" class="full" type="button">Send OTP</button>
+        </div>
+        <div id="otpStep" hidden>
+          <label for="otpInput">Enter the 6-digit code sent to <span id="otpPhone"></span></label>
+          <input id="otpInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+          <button id="verifyOtpBtn" class="full" type="button">Verify and sign in</button>
+          <button id="changeNumberBtn" class="link-btn" type="button">Use a different number</button>
+        </div>
+        <div class="divider">or</div>
+      </div>
+      <div id="devNotice" class="notice small" hidden>Test mode: Google and phone sign-in turn on once you add your Firebase config (see README). Your data is still saved on the HerCare server.</div>
+      <button id="guestBtn" class="secondary full" type="button">Continue without an account</button>
+      <p id="authError" class="auth-error" role="alert"></p>
+      <p class="muted small">HerCare is for learning and self-tracking. It does not diagnose conditions.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= APP ================= -->
+<div id="appShell" class="app" hidden>
+<aside class="sidebar">
+  <div class="logo">♡ HerCare</div>
+  <div class="tagline">Your health. Your journey. Your way.</div>
+  <div class="user-chip">
+    <div><strong id="userName">You</strong><span class="muted small" id="syncStatus"></span></div>
+    <button id="signOutBtn" class="link-btn" type="button">Sign out</button>
+  </div>
+  <nav>
+    <button class="nav-btn active" data-page="dashboard">🏡 Today</button>
+    <button class="nav-btn" data-page="period">🌸 My cycle</button>
+    <button class="nav-btn" data-page="assistant">💬 MiniDoc</button>
+    <button class="nav-btn" data-page="goals">🎯 Goals & focus</button>
+    <button class="nav-btn" data-page="reminders">⏰ Medicine & alarms</button>
+    <button class="nav-btn" data-page="nutrition">🥗 Nutrition</button>
+    <button class="nav-btn" data-page="learn">📚 Health library</button>
+    <button class="nav-btn" data-page="privacy">🔒 Privacy</button>
+  </nav>
+</aside>
+
+<main>
+<header class="topbar">
+  <h1 id="pageTitle">Today 🌷</h1>
+  <div class="muted">Small steps count. You don't have to do everything at once.</div>
+</header>
+
+<!-- TODAY -->
+<section class="section active" id="dashboard">
+  <div class="hero">
+    <h2 id="helloName">Hello 💗</h2>
+    <p id="heroCycleLine">Log your period to see where you are in your cycle.</p>
+    <div class="row-btns">
+      <button id="heroCheckinBtn" type="button">💬 Check in with MiniDoc</button>
+      <button class="secondary" id="heroSymptomsBtn" type="button">🩸 Log today's symptoms</button>
+      <button class="secondary" id="heroUploadBtn" type="button">📎 Upload a report</button>
+    </div>
+  </div>
+  <div class="grid three">
+    <div class="card"><div>🌸 Cycle</div><div class="stat" id="dashCycle">Not set</div><p class="muted" id="dashCycleSub"></p></div>
+    <div class="card"><div>🎯 Today's goals</div><div class="stat" id="dashGoals">0 / 0</div><div class="progress"><div id="dashGoalsBar"></div></div><p class="muted" id="dashStreak"></p></div>
+    <div class="card"><div>💊 Next reminder</div><div class="stat" id="dashReminder">None</div><p class="muted" id="dashReminderSub">Add medicines in Medicine & alarms.</p></div>
+  </div>
+  <div class="insight-card" id="dashInsight"></div>
+</section>
+
+<!-- CYCLE -->
+<section class="section" id="period">
+  <div class="card">
+    <div class="cycle-top">
+      <div class="ring-wrap">
+        <svg id="cycleRing" viewBox="0 0 300 300" aria-hidden="true"></svg>
+        <div class="ring-center"><div class="ring-big" id="ringBig">Hello</div><div class="ring-small" id="ringSmall"></div></div>
+      </div>
+      <div>
+        <span class="phase-chip" id="phaseChip" hidden></span>
+        <p id="cycleLine"></p>
+        <div class="row-btns">
+          <button id="quickLogBtn" type="button">Period started today</button>
+          <button class="secondary" id="logTodayBtn" type="button">Log symptoms</button>
+          <button class="secondary" id="editPeriodBtn" type="button">Edit period dates</button>
+        </div>
+        <div class="week-strip" id="weekStrip"></div>
+      </div>
+    </div>
+    <div class="insight-card" id="cycleInsight"></div>
+  </div>
+
+  <div class="card mt">
+    <div class="edit-bar" id="editBar" hidden>
+      <span>Tap days to mark or unmark your period.</span>
+      <div><button id="saveEditBtn" type="button">Save</button><button class="secondary" id="cancelEditBtn" type="button">Cancel</button></div>
+    </div>
+    <div class="calendar-head">
+      <button class="secondary" id="prevMonth" type="button" aria-label="Previous month">‹</button>
+      <h3 id="monthLabel">Month</h3>
+      <button class="secondary" id="nextMonth" type="button" aria-label="Next month">›</button>
+    </div>
+    <div class="calendar-grid" id="calendarGrid"></div>
+    <div class="calendar-legend">
+      <span class="legend-item"><span class="legend-dot" style="background:var(--period-soft)"></span>Period</span>
+      <span class="legend-item"><span class="legend-dot" style="border:2px dashed var(--period)"></span>Predicted period</span>
+      <span class="legend-item"><span class="legend-dot" style="background:var(--fertile)"></span>Fertile window (estimate)</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#d8caff;border:1px solid var(--ovulation)"></span>Ovulation (estimate)</span>
+      <span class="legend-item"><span class="legend-dot" style="background:var(--purple);border-radius:50%;width:8px;height:8px"></span>Logged</span>
+    </div>
+    <div class="notice">Predictions, fertile window and ovulation days are calendar estimates. They're less reliable when cycles are irregular and must not be used as contraception.</div>
+  </div>
+
+  <div class="grid mt">
+    <div class="card"><h3>📈 Cycle insights</h3><div class="metrics" id="insightMetrics"></div><div id="insightNotes"></div></div>
+    <div class="card"><h3>📊 Cycle history</h3><div class="cycle-bars" id="cycleChart"></div></div>
+  </div>
+  <div class="card mt"><h3>📅 Period history</h3><div id="periodHistory"></div></div>
+</section>
+
+<!-- MINIDOC -->
+<section class="section" id="assistant">
+  <div class="card">
+    <div class="chat-toolbar">
+      <h2 style="margin:0;flex:1">💬 MiniDoc</h2>
+      <label class="sr-only" for="chatHistorySelect">Past chats</label>
+      <select id="chatHistorySelect"><option value="">Past chats</option></select>
+      <button class="secondary" id="newChatBtn" type="button">New chat</button>
+    </div>
+    <div id="aiBanner" class="ai-banner" hidden><span id="aiBannerText"></span> <button type="button" class="link-btn" id="aiRecheckBtn">Check again</button></div>
+    <div class="chat-box" id="chatBox" aria-live="polite"></div>
+    <div class="chips" id="quickStart">
+      <button class="chip" type="button" data-checkin>📝 Daily check-in</button>
+      <button class="chip" type="button" id="chipUpload">📎 Upload a report</button>
+      <button class="chip" type="button" id="chipSymptoms">🩸 Log symptoms</button>
+      <button class="chip" type="button" data-ask="What is PCOS and how is it diagnosed?">What is PCOS?</button>
+      <button class="chip" type="button" data-ask="What's the difference between PCOD and PCOS?">PCOD vs PCOS</button>
+      <button class="chip" type="button" data-ask="Is my cycle normal? Look at my logs.">Is my cycle normal?</button>
+      <button class="chip" type="button" data-ask="I have cramps today. What can help?">I have cramps</button>
+    </div>
+    <div id="attachPreview" class="attach-preview" hidden></div>
+    <form id="chatForm" class="chat-form">
+      <button type="button" class="secondary attach-btn" id="attachBtn" aria-label="Attach a photo or PDF" title="Attach a photo or PDF">📎</button>
+      <input id="chatFile" type="file" accept="image/*,application/pdf" class="sr-only" tabindex="-1">
+      <label class="sr-only" for="chatInput">Message MiniDoc</label>
+      <input id="chatInput" maxlength="2000" autocomplete="off" placeholder="Type a message, e.g. “I have cramps today”">
+      <button type="submit" id="chatSend">Send</button>
+    </form>
+    <label class="check"><input type="checkbox" id="shareToggle"> Let MiniDoc use my cycle, symptom, nutrition and lab logs to personalise answers</label>
+    <p class="muted small">MiniDoc explains health topics and helps you prepare for doctor visits. It can't diagnose you. Messages go to an AI service to write replies; don't share your full name, address or contact details.</p>
+  </div>
+  <div class="card mt">
+    <h3>📋 Symptom log and doctor report</h3>
+    <div id="symptomHistory"></div>
+    <div class="row-btns">
+      <button id="printReportBtn" type="button">Print or save as PDF</button>
+      <button class="secondary" id="downloadReportBtn" type="button">Download as text</button>
+    </div>
+  </div>
+  <div class="notice"><strong>When to seek care:</strong> call 112 for sudden severe pelvic pain, fainting, or very heavy bleeding with dizziness or weakness. See a doctor for severe pain, no period for three months or more, or changes that worry you.</div>
+</section>
+
+<!-- GOALS & FOCUS -->
+<section class="section" id="goals">
+  <div class="card">
+    <div class="goals-head">
+      <div><h2>🎯 Today's goals</h2><p class="muted" id="goalsSummary"></p></div>
+      <div class="streak" id="streakBadge">🔥 0 days</div>
+    </div>
+    <div class="progress"><div id="goalsBar"></div></div>
+    <div id="goalList"></div>
+    <details class="add-goal">
+      <summary>Add a goal</summary>
+      <p class="muted">Quick picks:</p>
+      <div class="chips" id="goalTemplates"></div>
+      <form id="goalForm" class="form-grid">
+        <div class="span-2"><label for="goalName">Goal</label><input id="goalName" maxlength="40" required placeholder="e.g. Evening walk"></div>
+        <div><label for="goalCategory">Type of goal</label>
+          <select id="goalCategory"><option value="Exercise">🌿 Exercise</option><option value="Habit">✨ Habit</option><option value="Study">📖 Study</option><option value="Self-care">🌙 Self-care</option></select></div>
+        <div><label for="goalType">How you'll track it</label>
+          <select id="goalType"><option value="minutes">Minutes, with a focus timer</option><option value="count">Count (glasses, sets…)</option><option value="check">Done or not done</option></select></div>
+        <div id="goalTargetWrap"><label for="goalTarget">Daily target</label><input id="goalTarget" type="number" min="1" max="600" value="20"></div>
+        <div id="goalUnitWrap" hidden><label for="goalUnit">Unit</label><input id="goalUnit" maxlength="15" placeholder="glasses"></div>
+        <div class="span-2"><button type="submit">Add goal</button></div>
+      </form>
+    </details>
+  </div>
+
+  <div class="grid mt">
+    <div class="card">
+      <h3>⏱️ Focus timer</h3>
+      <p>Start a timer on its own, or press Start on a goal. <span id="blockerModeText"></span></p>
+      <div class="row-btns">
+        <button type="button" data-focus="15">15 min</button>
+        <button type="button" data-focus="25">25 min</button>
+        <button type="button" data-focus="45">45 min</button>
+      </div>
+      <label class="check"><input type="checkbox" id="strictMode"> Strict mode: pause my timer if I leave HerCare</label>
+      <p class="muted" id="focusToday"></p>
+    </div>
+    <div class="card">
+      <h3>🚫 Blocked during focus</h3>
+      <div id="nativeBlocker" hidden>
+        <ul class="status-list"><li><span>App blocker permission</span><span id="blockerStatus">Checking…</span></li></ul>
+        <div class="row-btns">
+          <button type="button" id="enableBlockerBtn" class="secondary">Turn on app blocker</button>
+          <button type="button" id="pickAppsBtn">Choose apps to block</button>
+        </div>
+      </div>
+      <div id="webBlocker">
+        <p class="muted">In the browser, HerCare can't close other apps, but it shows this list on your focus screen. Install the HerCare Android app to block them for real.</p>
+        <form id="blockForm" class="inline-form">
+          <label class="sr-only" for="blockInput">App name</label>
+          <input id="blockInput" maxlength="30" placeholder="e.g. Instagram">
+          <button type="submit">Add</button>
+        </form>
+      </div>
+      <div class="chips" id="blockChips"></div>
+    </div>
+  </div>
+
+  <div class="card mt">
+    <h3>🌱 When it's hard to start</h3>
+    <label for="barrier">What's making it difficult today?</label>
+    <select id="barrier">
+      <option value="">Choose what feels difficult</option>
+      <option value="time">I don't have enough time</option>
+      <option value="energy">I'm tired or low on energy</option>
+      <option value="motivation">I can't find motivation</option>
+      <option value="pain">I'm experiencing pain</option>
+      <option value="forget">I keep forgetting</option>
+    </select>
+    <div id="barrierTip" class="notice" hidden></div>
+    <p class="muted">Never push through significant pain or dizziness. Rest days count too. Habits support wellbeing, but they don't cure PCOD/PCOS or replace prescribed treatment.</p>
+  </div>
+</section>
+
+<!-- REMINDERS -->
+<section class="section" id="reminders">
+  <div class="card">
+    <h2>⏰ Medicine & alarms</h2>
+    <p>Reminders ring like an alarm, with your tone, vibration and snooze. HerCare doesn't recommend starting or changing medicines.</p>
+    <h3 class="mt">Alarm setup</h3>
+    <ul class="status-list" id="deliveryStatus"></ul>
+    <div class="row-btns"><button type="button" id="enableAlarmsBtn">Turn on alarms</button></div>
+    <p class="muted small" id="deliveryNote"></p>
+  </div>
+
+  <div class="card mt">
+    <h3 id="reminderFormTitle">Add a reminder</h3>
+    <form id="reminderForm">
+      <div class="form-grid">
+        <div class="span-2"><label for="remTitle">Name</label><input id="remTitle" maxlength="100" required placeholder="e.g. Iron tablet after breakfast"></div>
+        <div><label for="remKind">Type</label>
+          <select id="remKind"><option value="medicine">💊 Medicine</option><option value="exercise">🌿 Exercise</option><option value="appointment">📅 Appointment</option><option value="habit">✨ Habit</option></select></div>
+        <div><label for="remTime">Time</label><input id="remTime" type="time" required></div>
+        <div class="span-2">
+          <label for="remRepeat">Repeat</label>
+          <select id="remRepeat"><option value="daily">Every day</option><option value="days">On selected days</option><option value="once">Once</option></select>
+          <div class="chips" id="remDays" hidden></div>
+          <div id="remDateWrap" hidden><label for="remDate">Date</label><input id="remDate" type="date"></div>
+        </div>
+        <div><label for="remTone">Alarm tone</label><select id="remTone"></select></div>
+        <div><label for="remSnooze">Snooze for</label>
+          <select id="remSnooze"><option value="5">5 minutes</option><option value="10" selected>10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></div>
+        <div class="span-2"><label class="check"><input type="checkbox" id="remVibrate" checked> Vibrate</label></div>
+      </div>
+      <div class="row-btns">
+        <button type="submit" id="remSaveBtn">Save reminder</button>
+        <button type="button" class="secondary" id="remPreviewBtn">Play tone</button>
+        <button type="button" class="secondary" id="remCancelEdit" hidden>Cancel editing</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card mt"><h3>Your reminders</h3><div id="reminderList"></div></div>
+  <div class="card mt"><h3>💊 Medicine log, last 14 days</h3><div id="reminderHistory"></div></div>
+</section>
+
+<!-- NUTRITION -->
+<section class="section" id="nutrition">
+  <div class="card">
+    <h2>🥗 Your nutrition needs</h2>
+    <p>Add your details and lab values. HerCare estimates your daily needs and shows what to focus on.</p>
+    <form id="profileForm" class="form-grid">
+      <div><label for="nAge">Age (years)</label><input id="nAge" type="number" min="13" max="80" required></div>
+      <div><label for="nHeight">Height (cm)</label><input id="nHeight" type="number" min="120" max="210" step="0.1" required></div>
+      <div><label for="nWeight">Weight (kg)</label><input id="nWeight" type="number" min="25" max="200" step="0.1" required></div>
+      <div><label for="nActivity">How active are you?</label>
+        <select id="nActivity"><option value="sedentary">Mostly sitting</option><option value="light">Light (walks, 1–3 workouts a week)</option><option value="moderate">Moderate (3–5 workouts a week)</option><option value="active">Very active (daily exercise)</option></select></div>
+      <div class="span-2"><label for="nDiet">Food preference</label>
+        <select id="nDiet"><option value="veg">Vegetarian</option><option value="egg">Vegetarian + eggs</option><option value="both">Includes meat or fish</option></select></div>
+      <div class="span-2"><button type="submit">Save my details</button></div>
+    </form>
+  </div>
+  <div class="card mt" id="needsCard" hidden><h3>Your daily estimates</h3><div class="metrics" id="needsMetrics"></div><p id="bmiNote" class="muted"></p></div>
+  <div class="card mt">
+    <h3>🧪 Lab report</h3>
+    <p class="muted">Upload a photo or PDF and MiniDoc reads the values for you, or type them in. Check them before saving. Your file isn't stored.</p>
+    <label for="reportFile" class="secondary" style="display:inline-block;cursor:pointer;padding:11px 16px;border-radius:12px;background:var(--lavender);font-weight:700">📷 Upload report</label>
+    <input id="reportFile" type="file" accept="image/*,application/pdf" class="sr-only">
+    <p class="muted" id="reportStatus"></p>
+    <div id="labOther" class="lab-other"></div>
+    <form id="labForm" class="mt">
+      <label for="labDate">Report date</label><input id="labDate" type="date">
+      <div class="form-grid" id="labFields"></div>
+      <button type="submit">Save report values</button>
+    </form>
+  </div>
+  <div class="card mt" id="focusAreasCard" hidden>
+    <h3>What to focus on</h3><div id="focusAreas"></div>
+    <button id="askNutritionBtn" class="secondary" type="button">Ask MiniDoc to explain my results</button>
+  </div>
+  <div class="card mt">
+    <h3>Meal ideas</h3>
+    <label for="mealStyle">Meal style</label>
+    <select id="mealStyle"><option value="balanced">Balanced everyday meals</option><option value="energy">Meals to support energy</option><option value="simple">Simple college-friendly meals</option></select>
+    <div id="mealIdeas"></div>
+  </div>
+  <div class="notice">These are estimates and ideas, not a prescribed diet chart. A doctor or qualified dietitian can personalise targets, especially for weight changes, deficiencies or a medical condition.</div>
+</section>
+
+<!-- HEALTH LIBRARY -->
+<section class="section" id="learn">
+  <div class="card">
+    <h2>📚 Health library</h2>
+    <p>What these conditions are, how doctors diagnose them, and when to get checked. This helps you understand and prepare; only a doctor can diagnose you.</p>
+    <div id="conditionList"></div>
+  </div>
+  <div class="card mt">
+    <h2>🔎 PCOS symptom check</h2>
+    <p class="muted">Answer a few questions to see which of the areas doctors look at apply to you. This is not a diagnosis.</p>
+    <form id="pcosQuiz"></form>
+    <div id="pcosResult"></div>
+  </div>
+  <div class="card mt">
+    <h2>💡 Myth vs. fact</h2>
+    <div class="grid">
+      <div class="card"><span class="pill">Myth</span><p>Only people in larger bodies can have PCOS.</p><span class="pill" style="background:#e8f7e9">Fact</span><p>PCOS occurs at all body sizes.</p></div>
+      <div class="card"><span class="pill">Myth</span><p>Every irregular period means PCOS.</p><span class="pill" style="background:#e8f7e9">Fact</span><p>Stress, thyroid problems and many other things affect cycles.</p></div>
+      <div class="card"><span class="pill">Myth</span><p>Cysts on a scan mean you have PCOS.</p><span class="pill" style="background:#e8f7e9">Fact</span><p>Many people have polycystic-looking ovaries without PCOS.</p></div>
+      <div class="card"><span class="pill">Myth</span><p>You should ignore severe period pain.</p><span class="pill" style="background:#e8f7e9">Fact</span><p>Severe or disruptive pain deserves assessment.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- PRIVACY -->
+<section class="section" id="privacy">
+  <div class="card">
+    <h2>🔒 Privacy & safety</h2>
+    <p id="privacyMode"></p>
+    <p>MiniDoc sends your messages to an AI service to write replies, and only includes your logs when you switch on “Let MiniDoc use my logs”. Uploaded lab reports are read and then discarded.</p>
+    <div class="row-btns">
+      <button type="button" class="secondary" id="clearDeviceBtn">Clear this device</button>
+      <button type="button" id="clearServerBtn">Delete my account data</button>
+    </div>
+    <h3 class="mt">Medical disclaimer</h3>
+    <p>HerCare is an educational project. It does not diagnose PCOD/PCOS or any condition, interpret test results as a diagnosis, prescribe medicines or replace professional care.</p>
+    <div class="notice">If you have sudden severe pain, fainting, or very heavy bleeding with weakness or dizziness, call 112 or go to the nearest emergency department.</div>
+  </div>
+</section>
+
+<footer>HerCare is a student project for women's health awareness, for educational use only.</footer>
+</main>
+</div>
+
+<!-- Day log sheet -->
+<div id="sheetBackdrop" class="sheet-backdrop" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head"><h3 id="sheetTitle">Day</h3><button class="icon-btn" id="sheetClose" type="button" aria-label="Close">✕</button></div>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
+<!-- Generic modal: onboarding, app picker -->
+<div id="modalBackdrop" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" id="modalBox"></div>
+</div>
+
+<!-- Alarm ringing (web, while HerCare is open) -->
+<div id="alarmBackdrop" class="modal-backdrop" hidden>
+  <div class="modal alarm" role="alertdialog" aria-modal="true" aria-labelledby="alarmTitle">
+    <div class="ring-anim" aria-hidden="true">⏰</div>
+    <div class="alarm-time" id="alarmClock">08:00</div>
+    <div class="alarm-title" id="alarmTitle">Reminder</div>
+    <p id="alarmBody"></p>
+    <div class="row-btns">
+      <button type="button" id="alarmTaken">Taken ✓</button>
+      <button type="button" id="alarmSnooze" class="ghost">Snooze</button>
+    </div>
+    <button type="button" id="alarmDismiss" class="link-btn" style="color:white">Dismiss</button>
+  </div>
+</div>
+
+<!-- Focus overlay -->
+<div id="focusOverlay" class="focus" hidden role="dialog" aria-modal="true" aria-labelledby="focusTitle">
+  <div class="focus-title" id="focusTitle">Focus session</div>
+  <div class="focus-ring">
+    <svg viewBox="0 0 260 260" aria-hidden="true">
+      <circle cx="130" cy="130" r="120" fill="none" stroke="#ffffff26" stroke-width="12"/>
+      <circle id="focusArc" cx="130" cy="130" r="120" fill="none" stroke="#f8c6d9" stroke-width="12" stroke-linecap="round" stroke-dasharray="753.98" stroke-dashoffset="753.98"/>
+    </svg>
+    <div class="focus-time" id="focusTime">25:00</div>
+  </div>
+  <p class="focus-msg" id="focusMsg">Stay with it. Everything else can wait.</p>
+  <p class="focus-blocked" id="focusBlocked" hidden></p>
+  <div class="row-btns">
+    <button id="focusPauseBtn" type="button">Pause</button>
+    <button id="focusEndBtn" class="ghost" type="button">End session</button>
+  </div>
+  <p class="muted small" id="focusDist"></p>
+</div>
+
+<script src="js/core.js"></script>
+<script src="js/cycle.js"></script>
+<script src="js/minidoc.js"></script>
+<script src="js/goals.js"></script>
+<script src="js/reminders.js"></script>
+<script src="js/nutrition.js"></script>
+<script src="js/learn.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
